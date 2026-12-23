@@ -1,0 +1,33 @@
+send_message:
+  fields:
+    message:
+      required: true
+      selector: {text: {multiline: true}}
+    chat:
+      selector: {text: }
+    camera:
+      selector: {entity: {filter: {domain: camera}}}
+    image:
+      selector: {text: }
+    buttons:
+      example: '["Turn on the porch light", "Ignore"]'
+      selector: {object: }
+ask:
+  fields:
+    message:
+      required: true
+      selector: {text: {multiline: true}}
+    buttons:
+      required: true
+      example: '["Yes", "No"]'
+      selector: {object: }
+    timeout:
+      default: {minutes: 5}
+      selector: {duration: }
+    chat:
+      selector: {text: }
+    camera:
+      selector: {entity: {filter: {domain: camera}}}
+    image:
+      selector: {text: }
+accept_encryption_off:

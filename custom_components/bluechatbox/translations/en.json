@@ -1,0 +1,56 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect your home to BlueChatBox",
+        "description": "Your home gets its own BlueChatBox account, labeled AI, and becomes one of your contacts. You need the free BlueChatBox app (iPhone, Android, Mac or bluechatbox.com).",
+        "data": {"name": "Your home's name in BlueChatBox", "owner": "Your BlueChatBox username or email"},
+        "data_description": {"owner": "You'll get a request in the app to approve your home. Leave it empty to approve with a link instead."}
+      },
+      "confirm": {"title": "Is this you?", "description": "**{owner}** approved your home. From now on, {owner} can control everything you've exposed to Assist. If that isn't you, close this window."}
+    },
+    "progress": {"approve": "Open BlueChatBox and approve your home.\n\nNo request in the app? Open {link} or enter the code **{code}** in BlueChatBox under Settings, AI agents."},
+    "error": {"cannot_connect": "Couldn't reach BlueChatBox. Try again.", "too_many": "Too many new accounts from this network right now. Try again in an hour."},
+    "abort": {"not_approved": "Nobody approved your home within 15 minutes. Start again when you're ready.", "already_configured": "This home is already connected.", "single_instance_allowed": "Your home is already connected to BlueChatBox."}
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Who can control your home",
+        "description": "You can control everything you've exposed to Assist. Locks, garage doors, gates, windows, alarms, valves, scripts and automations always need your yes in your private chat with your home.",
+        "data": {"trusted": "People you trust", "always_ask": "Also always ask me about"},
+        "data_description": {
+          "trusted": "They can control everyday things, like lights and the thermostat, without asking you each time. People show up here after they've written in a group your home is in.",
+          "always_ask": "For example a switch that opens your garage door."
+        }
+      }
+    }
+  },
+  "issues": {"disconnected": {"title": "Your home is no longer connected to BlueChatBox", "description": "BlueChatBox no longer accepts this home's sign-in, or it was removed in the app. Delete the BlueChatBox integration and add it again."}},
+  "services": {
+    "send_message": {
+      "name": "Send message",
+      "description": "Sends a message, with a photo and buttons if you like. A tap fires the event bluechatbox_button.",
+      "fields": {
+        "message": {"name": "Message", "description": "The text."},
+        "chat": {"name": "Group", "description": "The name of a BlueChatBox group your home is in. Leave empty for your own chat."},
+        "camera": {"name": "Camera", "description": "Sends what this camera sees now."},
+        "image": {"name": "Picture file", "description": "The path of a picture Home Assistant may read."},
+        "buttons": {"name": "Buttons", "description": "Up to six: a list of labels, or of label and action."}
+      }
+    },
+    "ask": {
+      "name": "Ask",
+      "description": "Sends a question with buttons and waits for the answer from you or someone you trust.",
+      "fields": {
+        "message": {"name": "Question", "description": "The text."},
+        "buttons": {"name": "Buttons", "description": "Up to six: a list of labels, or of label and action."},
+        "timeout": {"name": "Wait for", "description": "How long to wait for an answer."},
+        "chat": {"name": "Group", "description": "The name of a BlueChatBox group your home is in. Leave empty for your own chat."},
+        "camera": {"name": "Camera", "description": "Sends what this camera sees now."},
+        "image": {"name": "Picture file", "description": "The path of a picture Home Assistant may read."}
+      }
+    },
+    "accept_encryption_off": {"name": "Accept encryption off", "description": "Only if BlueChatBox shows encryption as off and your home says it hasn't received your confirmation: lets your home send unencrypted again."}
+  }
+}

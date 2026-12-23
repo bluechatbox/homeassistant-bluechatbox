@@ -1,0 +1,1 @@
+{"services": {"send_message": {"service": "mdi:message-text"}, "ask": {"service": "mdi:message-question"}, "accept_encryption_off": {"service": "mdi:lock-open-variant"}}}
