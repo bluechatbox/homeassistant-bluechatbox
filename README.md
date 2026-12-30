@@ -11,12 +11,12 @@ your contacts.
 
 ## Set up
 
-You need Home Assistant 2026.12 or newer and [HACS](https://hacs.xyz).
+You need Home Assistant 2026.12 or newer.
 
-1. In HACS, open the menu (⋮) → **Custom repositories**. Paste `https://github.com/bluechatbox/homeassistant-bluechatbox`,
-   choose **Integration**, and add it. Then find BlueChatBox in HACS, download it, and restart Home Assistant.
+1. Open **Settings → Marketplace**, choose **Add from link** (top right), and enter `bluechatbox/homeassistant-bluechatbox`.
+   The Marketplace may ask you to connect GitHub first. Then download BlueChatBox and restart Home Assistant.
 
-   [![Open this repository in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=bluechatbox&repository=homeassistant-bluechatbox&category=integration)
+   [![Open this repository in the Marketplace](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=bluechatbox&repository=homeassistant-bluechatbox&category=integration)
 2. Go to **Settings → Devices & services → Add integration → BlueChatBox**.
 3. Enter a name for your home and your BlueChatBox username or email.
 4. Approve the request in the app, then confirm "Is this you?" in Home Assistant.
