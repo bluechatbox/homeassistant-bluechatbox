@@ -23,6 +23,8 @@ You need Home Assistant 2026.12 or newer.
 
 No BlueChatBox account yet? Get the free app at https://bluechatbox.com.
 
+More about it, in many languages: https://bluechatbox.com/plugins/home-assistant
+
 ## Control your home
 
 Write to it like a friend: "turn off the living room lights", "set the thermostat to 70", "is the front
