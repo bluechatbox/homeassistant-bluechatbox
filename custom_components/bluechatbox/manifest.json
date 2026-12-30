@@ -1,15 +1,24 @@
 {
   "domain": "bluechatbox",
   "name": "BlueChatBox",
-  "codeowners": ["@tysjiang"],
+  "after_dependencies": [
+    "camera"
+  ],
+  "codeowners": [
+    "@bluechatbox"
+  ],
   "config_flow": true,
-  "dependencies": ["conversation", "homeassistant"],
-  "after_dependencies": ["camera"],
+  "dependencies": [
+    "conversation",
+    "homeassistant"
+  ],
   "documentation": "https://github.com/bluechatbox/homeassistant-bluechatbox",
   "integration_type": "service",
   "iot_class": "cloud_push",
   "issue_tracker": "https://github.com/bluechatbox/homeassistant-bluechatbox/issues",
-  "requirements": ["bluechatbox-mls>=0.1.4,<0.2"],
+  "requirements": [
+    "bluechatbox-mls>=0.1.4,<0.2"
+  ],
   "single_config_entry": true,
   "version": "0.1.0"
 }

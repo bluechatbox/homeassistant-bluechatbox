@@ -3,12 +3,20 @@
 Chat with your home from the BlueChatBox app on iPhone, Android, Mac and the web. Get alerts with camera
 photos and buttons, control your home in plain words, and bring it into a group with your family.
 
+This is a beta: it's new, and we'd love to hear how it works in your home
+([open an issue](https://github.com/bluechatbox/homeassistant-bluechatbox/issues)).
+
 Your home gets its own BlueChatBox account, labeled AI. You approve it in the app, and it becomes one of
 your contacts.
 
 ## Set up
 
-1. Add this repository to HACS as an integration, download it, and restart Home Assistant.
+You need Home Assistant 2026.12 or newer and [HACS](https://hacs.xyz).
+
+1. In HACS, open the menu (⋮) → **Custom repositories**. Paste `https://github.com/bluechatbox/homeassistant-bluechatbox`,
+   choose **Integration**, and add it. Then find BlueChatBox in HACS, download it, and restart Home Assistant.
+
+   [![Open this repository in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=bluechatbox&repository=homeassistant-bluechatbox&category=integration)
 2. Go to **Settings → Devices & services → Add integration → BlueChatBox**.
 3. Enter a name for your home and your BlueChatBox username or email.
 4. Approve the request in the app, then confirm "Is this you?" in Home Assistant.
@@ -24,7 +32,8 @@ Your own automation sentences work too.
 In English, everyday words work too: "turn off the TV", "set the thermostat to 70", "lights off". If you have
 several thermostats or TVs, your home asks which one you mean.
 
-Your home can reach only what you've exposed to Assist (**Settings → Voice assistants → Expose**).
+Your home can reach only what you've exposed to Assist (**Settings → Voice assistants → Expose**). Home Assistant
+doesn't expose locks by itself, so add those there if you want to ask about them.
 
 **These always need your yes first, in your private chat with your home, even when you ask yourself:**
 locks, garage doors, gates, doors, windows, alarms, valves, sirens, lawn mowers, scripts and automations.
