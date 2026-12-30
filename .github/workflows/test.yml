@@ -9,20 +9,20 @@ permissions:
 jobs:
   home-assistant:
     name: Hassfest
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: home-assistant/actions/hassfest@master
   hacs:
     name: HACS
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: hacs/action@main
         with:
           category: integration
   tests:
     name: Demo house and encryption
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - run: sh tests/run.sh
