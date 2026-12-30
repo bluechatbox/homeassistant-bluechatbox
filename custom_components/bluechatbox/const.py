@@ -16,3 +16,4 @@ MAX_FILE_BYTES = 10 * 1024 * 1024
 CONFIRM_SECONDS = 5 * 60
 BUTTON_SECONDS = 24 * 3600
 REQUEST_SECONDS = 65 * 60
+LATE_SECONDS = 10 * 60  # a command older than this isn't carried out: Home Assistant was off when it was sent

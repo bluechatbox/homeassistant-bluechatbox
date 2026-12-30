@@ -158,6 +158,17 @@ async def main():
     H._buttons.clear(); trusted.clear()
     r = await say("@g_home1 turn on the bed light", "ana", "fam"); ok(st("light.bed_light") == "off" and "I've asked" in r[0][1], "no longer trusted: back to asking")
 
+    # Home Assistant was off for a while
+    old = time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime(time.time() - 3 * 3600)); new = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - 60))
+    s0 = st("light.bed_light"); other = "on" if s0 == "off" else "off"
+    r = await say(f"turn {other} the bed light", created_at=old); ok(st("light.bed_light") == s0 and "I was offline" in r[0][1], "a command from hours ago isn't carried out, and the owner hears why")
+    r = await say("party time", created_at=old); ok("I was offline" in r[0][1], "nor the owner's own sentence")
+    r = await say("unlock the front door", created_at=old); ok("I was offline" in r[0][1] and not H._buttons, "nor is a yes asked for a lock")
+    r = await say("is the front door locked?", created_at=old); ok(r and "offline" not in r[0][1], "a question is still answered")
+    ok(not await say("nice", "tony", "fam", created_at=old), "and group talk stays ignored")
+    r = await say(f"turn {other} the bed light", created_at=new); ok(st("light.bed_light") == other, "one from a minute ago is carried out")
+    await say("turn off the bed light")
+
     # who's who
     ok(not await say("turn on the bed light", "bob", "dm") and st("light.bed_light") == "off", "nobody else is heard in the owner's chat")
     ok(not await say("turn on the bed light", "", "dm"), "nor a message with no sender")
@@ -179,6 +190,32 @@ async def main():
     mid = await H.async_send("dm", "Q?", buttons=[{"label": "A", "action": "a"}]); ok(await C.async_wait_for(mid, 0.05) is None and mid not in H._buttons, "ask: gives up in time, and the buttons end")
     try: await H.async_send("elsewhere", "x"); ok(False, "")
     except BcbError: ok(True, "nothing is sent to a chat the home isn't in")
+    # the sign-in: a hiccup isn't the end, a removal is
+    from custom_components.bluechatbox.client import BcbAuthError, BcbRefusedError, BcbRemovedError
+    hub._BACKOFF, hub._REMOVED_GAP, H.queue = (0.01,), 0.01, []
+    real, told = asyncio.sleep, []
+    class Srv:
+        e2e = None; script = []; who = None
+        async def call(self, name, args=None, timeout=0):
+            if not self.script: H._stop = True; return {}
+            x = self.script.pop(0)
+            if x: raise x
+            return {}
+        async def call_raw(self, name, args=None, timeout=0):
+            if self.who: raise self.who
+            return {}
+    async def polled(script, who=None):
+        told.clear(); H._stop = False; H._client = Srv(); H._client.script = script; H._client.who = who
+        H.on_auth_failed = lambda e: told.append("failed"); H.on_auth_ok = lambda: told.append("ok")
+        await asyncio.wait_for(H._w_poll(), 5); await real(0); await real(0); return list(told)
+    R = BcbRefusedError("no")
+    ok(await polled([R] * 3) == [], "a sign-in refused a few times is tried again quietly")
+    ok(await polled([R] * 8) == ["failed", "ok"], "refused for longer: the owner is told once, and the notice goes when it works again")
+    H.folder.mkdir(parents=True, exist_ok=True); (H.folder / "state.json").write_text("{}")
+    gone = BcbRemovedError("gone")
+    ok(await polled([gone]) == [] and H.folder.exists(), "'removed' said once and then not again: nothing is given up")
+    ok(await polled([gone], gone) == ["failed"] and not H.folder.exists(), "said twice: the sign-in and keys are deleted and the owner is told")
+    H._save(); ok(not H.folder.exists(), "and nothing writes them back")
     print(f"\nAll {n} checks passed."); sys.stdout.flush(); os._exit(0)
 
 logging.basicConfig(level=logging.ERROR)

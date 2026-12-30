@@ -27,7 +27,15 @@ class BcbError(Exception):
 
 
 class BcbAuthError(BcbError):
-    """The home's sign-in is no longer valid."""
+    """The home has to be connected again."""
+
+
+class BcbRefusedError(BcbAuthError):
+    """BlueChatBox refused the sign-in. Once can be a hiccup there."""
+
+
+class BcbRemovedError(BcbAuthError):
+    """BlueChatBox says the home's account is gone: its owner removed it."""
 
 
 def load_state(folder: Path) -> dict[str, Any] | None:
@@ -127,10 +135,15 @@ class BcbClient:
             if not s.get("refresh_token"):
                 raise BcbAuthError("Not connected to BlueChatBox")
             r = await self._http.post(
-                f"{DEFAULT_BASE}/agent/token", json={"refresh_token": s["refresh_token"]}, headers=_headers(), timeout=30.0
+                f"{DEFAULT_BASE}/agent/token",
+                # with its id, a removed home is told so
+                json={"refresh_token": s["refresh_token"], **({"user_id": s["agent_id"]} if s.get("agent_id") else {})},
+                headers=_headers(), timeout=30.0,
             )
             if r.status_code in (400, 401):
-                raise BcbAuthError("The BlueChatBox sign-in has expired")
+                if '"agent_removed"' in r.text:
+                    raise BcbRemovedError("This home was removed in BlueChatBox")
+                raise BcbRefusedError("BlueChatBox refused this home's sign-in")
             if r.status_code >= 400:
                 raise BcbError(f"BlueChatBox sign-in renewal failed ({r.status_code})")
             t = r.json()
@@ -170,6 +183,8 @@ class BcbClient:
             result = msg.get("result") or {}
             texts = [c.get("text", "") for c in result.get("content") or [] if c.get("type") == "text"]
             if result.get("isError"):
+                if texts and texts[0].startswith("agent_removed:"):
+                    raise BcbRemovedError("This home was removed in BlueChatBox")
                 raise BcbError(" ".join(texts) or f"BlueChatBox {name} failed")
             if "structuredContent" in result:
                 return result["structuredContent"]
@@ -177,7 +192,7 @@ class BcbClient:
                 return json.loads("\n".join(texts))
             except ValueError:
                 return {"text": "\n".join(texts)}
-        raise BcbAuthError("BlueChatBox refused the home's sign-in")
+        raise BcbRefusedError("BlueChatBox refused this home's sign-in")
 
 
 def message_id(result: Any) -> str | None:

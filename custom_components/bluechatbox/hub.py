@@ -11,10 +11,12 @@ import asyncio
 import base64
 import logging
 import re
+import shutil
 import threading
 import time
 from collections.abc import Awaitable, Callable, Coroutine
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -22,12 +24,16 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 
 from . import e2e as e2e_mod
-from .client import BcbAuthError, BcbClient, BcbError, load_state, message_id, save_state
-from .const import BUTTON_SECONDS, MAX_FILE_BYTES, PLUGIN, REQUEST_SECONDS, SIGNAL_GROUPS, SIGNAL_STATUS, VERSION
+from .client import (
+    BcbAuthError, BcbClient, BcbError, BcbRefusedError, BcbRemovedError, load_state, message_id, save_state,
+)
+from .const import BUTTON_SECONDS, LATE_SECONDS, MAX_FILE_BYTES, PLUGIN, REQUEST_SECONDS, SIGNAL_GROUPS, SIGNAL_STATUS, VERSION
 
 _LOGGER = logging.getLogger(__name__)
 _POLL_SECONDS = 25
 _BACKOFF = (2, 5, 15, 30, 60)
+_AUTH_TRIES = 6  # refused sign-ins in a row before the owner is told to connect again
+_REMOVED_GAP = 2.0
 _TOKENS = re.compile(r"!\[[^\]]*\]\((https?://[^)\s]+)\)|\[file:([^\]|]*)\|(\d+)\|([^\]]*)\]\((https?://[^)\s]+)\)")
 
 
@@ -46,6 +52,7 @@ class Incoming:
     addressed: bool = True  # in a group: @mentioned or called by name
     is_reply: bool = False  # in a group: a reply to one of the home's messages
     answered_button: str | None = None
+    late: bool = False  # sent a while ago, while Home Assistant was off
 
 
 @dataclass
@@ -78,9 +85,11 @@ class Hub:
         self.on_message: Callable[[Incoming], Awaitable[None]] | None = None
         self.on_decision: Callable[[dict[str, Any], str], Awaitable[None]] | None = None
         self.on_auth_failed: Callable[[str], None] | None = None
+        self.on_auth_ok: Callable[[], None] | None = None
         self._loop: asyncio.AbstractEventLoop | None = None
         self._thread: threading.Thread | None = None
         self._stop = False
+        self._forgotten = False
         self._poll: asyncio.Task | None = None
         self._client: BcbClient | None = None
         self._e2e: Any = None
@@ -214,6 +223,8 @@ class Hub:
     # -- the connection's own loop ---------------------------------------------------------------------------------
 
     def _save(self, state: dict[str, Any] | None = None) -> None:
+        if self._forgotten:
+            return
         try:
             save_state(self.folder, state or self._state)
         except OSError as e:
@@ -231,6 +242,9 @@ class Hub:
         self._client = BcbClient(state, self._save)
         try:
             who = await self._client.call("whoami") or {}
+        except BcbRemovedError:
+            await self._w_if_removed()
+            raise BcbRefusedError("BlueChatBox refused this home's sign-in") from None
         except BcbError:
             raise
         except Exception as e:
@@ -271,6 +285,20 @@ class Hub:
         t = asyncio.ensure_future(coro)
         self._tasks.add(t)
         t.add_done_callback(self._tasks.discard)
+
+    async def _w_if_removed(self) -> None:
+        """BlueChatBox said the home was removed. Its sign-in is given up only when it says so twice."""
+        await asyncio.sleep(_REMOVED_GAP)
+        try:
+            await self._client.call_raw("whoami")
+        except BcbRemovedError:
+            self._forgotten = True
+            if self._client.e2e:
+                self._client.e2e.release()
+            shutil.rmtree(self.folder, ignore_errors=True)
+            raise
+        except Exception as e:  # noqa: BLE001
+            _LOGGER.debug("asking again: %s", e)
 
     # Encryption
 
@@ -325,7 +353,7 @@ class Hub:
         self._save()
 
     async def _w_poll(self) -> None:
-        tries = 0
+        tries = refused = 0
         while not self._stop:
             try:
                 args: dict[str, Any] = {
@@ -334,7 +362,9 @@ class Hub:
                 if isinstance(self._state.get("events_after"), int):
                     args["chat_events_after"] = self._state["events_after"]
                 r = await self._client.call("wait_for_messages", args, timeout=_POLL_SECONDS + 35) or {}
-                tries = 0
+                if refused >= _AUTH_TRIES and self.on_auth_ok:
+                    self.hass.loop.call_soon_threadsafe(self.on_auth_ok)
+                tries = refused = 0
                 self._set_connected(True)
                 for m in r.get("messages") or []:
                     try:
@@ -357,19 +387,29 @@ class Hub:
                     self._save()
             except asyncio.CancelledError:
                 return
-            except BcbAuthError as e:
-                self._set_connected(False)
-                _LOGGER.error("BlueChatBox: %s", e)
-                if self.on_auth_failed:
-                    self.hass.loop.call_soon_threadsafe(self.on_auth_failed, str(e))
-                return
             except Exception as e:  # noqa: BLE001
+                if isinstance(e, BcbRemovedError):
+                    try:
+                        await self._w_if_removed()
+                    except BcbRemovedError:
+                        self._w_auth_failed(e)
+                        return
+                if isinstance(e, BcbAuthError):
+                    refused += 1
+                    if refused == _AUTH_TRIES:
+                        self._w_auth_failed(e)
                 delay = _BACKOFF[min(tries, len(_BACKOFF) - 1)]
                 tries += 1
                 if tries == 3:
                     self._set_connected(False)
                     _LOGGER.warning("Lost the connection to BlueChatBox, still trying: %s", e)
                 await asyncio.sleep(delay)
+
+    def _w_auth_failed(self, e: Exception) -> None:
+        self._set_connected(False)
+        _LOGGER.error("BlueChatBox: %s", e)
+        if self.on_auth_failed:
+            self.hass.loop.call_soon_threadsafe(self.on_auth_failed, str(e))
 
     async def _w_message(self, m: dict[str, Any]) -> None:
         cid, mid = str(m.get("chat_id") or ""), str(m.get("id") or "")
@@ -410,7 +450,7 @@ class Hub:
         self._to_hass(self.on_message, Incoming(
             chat_id=cid, message_id=mid, text=text, user_id=uid, name=name, username=username, is_owner=owner,
             is_group=group, addressed=addressed, is_reply=bool(reply) and reply in self._sent.get(cid, []),
-            answered_button=str(ab) if ab else None,
+            answered_button=str(ab) if ab else None, late=_age(m.get("created_at")) > LATE_SECONDS,
         ))
 
     def _address(self, text: str) -> tuple[bool, str]:
@@ -558,6 +598,14 @@ class Hub:
             self._state["requests"] = waiting
             self._save()
         return decision
+
+
+def _age(created_at: Any) -> float:
+    """How many seconds ago a message was sent; 0 when that isn't known."""
+    try:
+        return time.time() - datetime.fromisoformat(str(created_at)).timestamp()
+    except ValueError:
+        return 0.0
 
 
 def _split(text: str, limit: int = 3900) -> list[str]:

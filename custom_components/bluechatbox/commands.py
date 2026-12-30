@@ -90,6 +90,12 @@ class Commands:
         if norm(text).rstrip("!.") in _HELP_WORDS:
             await self._say(m, HELP)
             return
+        if m.late:  # Home Assistant was off: heating or unlocking hours after someone asked would be a surprise
+            level = (await self.async_plan(text, m.chat_id)).level
+            if level is not Level.READ:
+                if level is not None or m.addressed:
+                    await self._say(m, f"I was offline when you wrote “{text[:200]}”, so I didn't act on it. Send it again if you still want it.")
+                return
         # Sentences the owner wrote into their own automations. Only the owner can start them.
         if m.is_owner and (said := await self._own_sentence(text, m.chat_id)) is not None:
             await self._say(m, said or "Done")

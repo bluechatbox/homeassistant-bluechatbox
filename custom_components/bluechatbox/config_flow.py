@@ -63,6 +63,10 @@ class BlueChatBoxConfigFlow(ConfigFlow, domain=DOMAIN):
                 who = await client.call("whoami") or {}
                 if who.get("claimed") and (who.get("owner") or {}).get("user_id"):
                     self._who = who
+                    try:  # from now on BlueChatBox knows the home is listening, so it doesn't tell the owner otherwise
+                        await client.call("wait_for_messages", {"timeout_seconds": 1}, timeout=15)
+                    except (BcbError, httpx.HTTPError) as e:
+                        _LOGGER.debug("first look: %s", e)
                     return
             except (BcbError, httpx.HTTPError) as e:
                 _LOGGER.debug("waiting for approval: %s", e)
@@ -95,6 +99,8 @@ class BlueChatBoxConfigFlow(ConfigFlow, domain=DOMAIN):
             for k in ("claim_code", "claim_uri"):
                 self._state.pop(k, None)
             self._state |= {"owner_user_id": owner["user_id"], "owner_name": name, "owner_chat_id": dm["chat_id"]}
+            # A new chat, read from its beginning: what the owner writes before the first start is answered, not skipped.
+            self._state["cursor"] = {dm["chat_id"]: 0}
             await self.hass.async_add_executor_job(save_state, state_folder(self.hass), self._state)
             await client.call("send_message", {
                 "chat_id": dm["chat_id"],

@@ -17,7 +17,7 @@ from homeassistant.exceptions import ConfigEntryError, ConfigEntryNotReady, Home
 from homeassistant.helpers import config_validation as cv, issue_registry as ir
 from homeassistant.helpers.typing import ConfigType
 
-from .client import BcbAuthError, BcbError
+from .client import BcbAuthError, BcbError, BcbRefusedError
 from .commands import Commands
 from .const import CONF_ALWAYS_ASK, CONF_TRUSTED, DOMAIN
 from .hub import Hub, norm
@@ -147,8 +147,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: BlueChatBoxEntry) -> boo
         )
 
     hub.on_auth_failed = auth_failed
+    hub.on_auth_ok = lambda: ir.async_delete_issue(hass, DOMAIN, "disconnected")
     try:
         await hub.async_start()
+    except BcbRefusedError as e:  # may be a hiccup at BlueChatBox: Home Assistant tries again by itself
+        raise ConfigEntryNotReady(str(e)) from e
     except BcbAuthError as e:
         auth_failed(str(e))
         raise ConfigEntryError(str(e)) from e
