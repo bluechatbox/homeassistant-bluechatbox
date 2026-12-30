@@ -21,12 +21,18 @@ Write to it like a friend: "turn off the living room lights", "set the thermosta
 door locked?". Home Assistant's built-in assistant understands the message, so no AI service is needed.
 Your own automation sentences work too.
 
+In English, everyday words work too: "turn off the TV", "set the thermostat to 70", "lights off". If you have
+several thermostats or TVs, your home asks which one you mean.
+
 Your home can reach only what you've exposed to Assist (**Settings → Voice assistants → Expose**).
 
 **These always need your yes first, in your private chat with your home, even when you ask yourself:**
 locks, garage doors, gates, doors, windows, alarms, valves, sirens, lawn mowers, scripts and automations.
-Groups and scenes that contain one of these count too. In the integration's options you can add more,
-such as a switch that opens a garage.
+Groups and scenes that contain one of these count too. So do switches and buttons whose name says they work
+a door, a gate, a lock, an oven or a heater, because many garage openers are set up as a plain switch.
+
+**Check this once:** if a switch does something like that but its name doesn't say so ("Relay 4"), add it under
+"Also always ask me about" in the integration's options.
 
 ## Alerts with photos and buttons
 

@@ -7,7 +7,7 @@
         "data": {"name": "Your home's name in BlueChatBox", "owner": "Your BlueChatBox username or email"},
         "data_description": {"owner": "You'll get a request in the app to approve your home. Leave it empty to approve with a link instead."}
       },
-      "confirm": {"title": "Is this you?", "description": "**{owner}** approved your home. From now on, {owner} can control everything you've exposed to Assist. If that isn't you, close this window."}
+      "confirm": {"title": "Is this you?", "description": "**{owner}** approved your home. From now on they can control everything you've exposed to Assist. If that isn't you, close this window."}
     },
     "progress": {"approve": "Open BlueChatBox and approve your home.\n\nNo request in the app? Open {link} or enter the code **{code}** in BlueChatBox under Settings, AI agents."},
     "error": {"cannot_connect": "Couldn't reach BlueChatBox. Try again.", "too_many": "Too many new accounts from this network right now. Try again in an hour."},

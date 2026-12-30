@@ -20,6 +20,11 @@ scene:
   - {name: Movie, entities: {light.bed_light: "on"}}
   - {name: Leaving, entities: {lock.front_door: unlocked}}
 cover:
+input_boolean:
+  garage_opener: {name: Garage opener}
+  garage_light: {name: Garage light}
+  fountain: {name: Fountain}
+  relay_4: {name: Junction box}
 automation:
   - alias: Party
     triggers: [{trigger: conversation, command: "party time"}]
@@ -98,8 +103,32 @@ async def main():
     r = await say("what is the temperature of the hvac"); print("   ", r)
     r = await say("is the front door locked?"); ok("m1" and st("lock.front_door") == "locked" and r and "Shall I" not in r[0][1], f"asking about the lock needs no yes: {r[0][1]!r}")
     r = await say("party time"); print("   ", r); ok(r[0][1] == "Party on" and st("light.kitchen_lights") == "on", "the owner's own sentence starts their automation")
-    r = await say("make me a sandwich"); ok("couldn't match" in r[0][1], "something else: says it doesn't understand")
+    r = await say("make me a sandwich"); ok("didn't understand" in r[0][1] and "Some I know:" in r[0][1], f"something else: says so, and what it knows: {r[0][1]!r}")
     r = await say("help"); ok("I'm your home" in r[0][1], "help")
+
+    # everyday words
+    r = await say("lights off"); ok("Turned off" in r[0][1] and st("light.kitchen_lights") == "off", "lights off")
+    r = await say("Can you turn off the living room TV please?"); ok(st("media_player.living_room") == "off", "the living room TV")
+    await say("turn on living room"); ok(st("media_player.living_room") != "off", "(on again)")
+    await say("turn off the tv"); ok(st("media_player.lounge_room") == "off" and st("media_player.living_room") != "off", "the TV: the one that is a TV"); await say("turn on the tv"); ok(st("media_player.lounge_room") != "off", "and on")
+    r = await say("set the thermostat to 70"); ok("Which one" in r[0][1] and "Hvac" in r[0][1], f"three thermostats: asks which: {r[0][1]!r}")
+    for e in ("heatpump", "ecobee"): async_expose_entity(hass, "conversation", f"climate.{e}", False)
+    await hass.async_block_till_done()
+    r = await say("set the thermostat to 71"); ok(hass.states.get("climate.hvac").attributes["temperature"] == 71, "one: sets it")
+    async_expose_entity(hass, "conversation", "climate.ecobee", True); await hass.async_block_till_done()
+    r = await say("set ecobee to 70"); ok("couldn't do that" in r[0][1], "a thermostat that only takes a range: says it couldn't")
+    async_expose_entity(hass, "conversation", "climate.ecobee", False); await hass.async_block_till_done()
+    r = await say("whats the temperature"); ok("Hvac" not in str(H._buttons) and r and "understand" not in r[0][1], f"and tells it: {r[0][1]!r}")
+    r = await say("is the HeatPump on?"); ok("Expose" in r[0][1] and "HeatPump" in r[0][1], "a device that isn't shared: says how to")
+    for e in ("heatpump", "ecobee"): async_expose_entity(hass, "conversation", f"climate.{e}", True)
+    await hass.async_block_till_done()
+    r = await say("unlock the door"); ok("Shall I" in r[0][1] and "Front Door" in r[0][1] and st("lock.front_door") == "locked", f"a reworded lock still needs a yes: {r[0][1]!r}")
+    await tap(last_buttons(), "No")
+    r = await say("open the garage"); ok("Shall I" in r[0][1], "so does the garage"); await tap(last_buttons(), "No")
+    ok((await say("thanks!"))[0][1] == "You're welcome!", "thanks")
+    r = await say("@g_home1 make me a sandwich", "bob", "fam"); ok("Some I know" not in r[0][1], "in a group, it doesn't list what's in the home")
+    k = len(H.cards); r = await say("@g_home1 turn off the tv", "bob", "fam"); ok(len(H.cards) == k + 1 and st("media_player.lounge_room") != "off", "someone else's reworded request still goes to the owner")
+    H._state["requests"] = {}
 
     # locks and the like
     r = await say("unlock the front door"); b = last_buttons()
@@ -125,6 +154,20 @@ async def main():
     ok(st("lock.front_door") == "locked", "and even when run, a lock is turned away without a yes")
     always.append("light.bed_light"); ok((await C.async_plan("turn on the bed light", "dm")).level is Level.SENSITIVE, "a device the owner listed is careful too")
     always.clear(); always.append("climate.hvac"); ok((await C.async_plan("set the temperature to 70", "dm")).level in (Level.SENSITIVE, None), "also when the sentence names nothing"); always.clear()
+
+    # a garage opener set up as a plain switch
+    for e in ("garage_opener", "garage_light", "fountain", "relay_4"): async_expose_entity(hass, "conversation", f"input_boolean.{e}", True)
+    await hass.async_block_till_done()
+    r = await say("turn on the garage opener"); ok("Shall I" in r[0][1] and st("input_boolean.garage_opener") == "off", "a garage opener that's only a switch needs a yes")
+    r = await tap(last_buttons(), "Yes, do it"); ok(st("input_boolean.garage_opener") == "on", "...and works with one")
+    r = await say("turn on the garage light"); ok(st("input_boolean.garage_light") == "on" and "Shall I" not in r[0][1], "the light in the garage doesn't")
+    r = await say("turn on the fountain"); ok(st("input_boolean.fountain") == "on", "nor does another switch")
+    from homeassistant.helpers import entity_registry as er
+    er.async_get(hass).async_update_entity("input_boolean.relay_4", aliases={"front gate"}); await hass.async_block_till_done()
+    ok((await C.async_plan("turn on the front gate", "dm")).level is Level.SENSITIVE, "another name of the device counts too")
+    for nm, want in (("Front Door Lock", 1), ("Outdoor socket", 0), ("Garagentor", 1), ("Türöffner", 1), ("Garage lights", 0), ("Space heater", 1), ("Doorbell chime", 0),
+                     ("Puerta del garaje", 1), ("Porte de garage", 1), ("Coffee machine", 0), ("Office fan", 0), ("Oven", 1), ("Tortoise tank", 0), ("Clock", 0)):
+        ok(policy.name_is_risky([nm]) == bool(want), f"{nm}: {'asks' if want else 'everyday'}")
 
     # groups
     r = await say("I'm going home, turn on the bed light", "bob", "fam"); ok(not r and st("light.bed_light") == "off", "a group message that isn't for the home is ignored")

@@ -6,19 +6,21 @@ everything it would reach, and puts it in one of three levels:
 - READ: only answers a question.
 - EVERYDAY: lights, climate, TV, fans, blinds and the like.
 - SENSITIVE: locks, garage doors, gates, doors, windows, alarms, valves, sirens, scripts and automations, whatever
-  the owner added in the options, and anything this doesn't recognise.
+  the owner added in the options, and anything this doesn't recognise. Also switches and buttons whose name says
+  they work a door, a gate, a lock or something hot: many garage openers are set up as a plain switch.
 
 It never runs anything, and when in doubt it says SENSITIVE.
 """
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable
 from enum import IntEnum
 from typing import Any
 
 from homeassistant.core import HomeAssistant, State
-from homeassistant.helpers import intent
+from homeassistant.helpers import device_registry as dr, entity_registry as er, intent
 
 ASSISTANT = "conversation"
 
@@ -55,7 +57,34 @@ _KIND = {
     "HassLight": "light", "HassClimate": "climate", "HassFan": "fan", "HassHumidifier": "humidifier",
     "HassMedia": "media_player", "HassSetVolume": "media_player", "HassVacuum": "vacuum",
 }
+# Devices that only say on, off or press: their name is the only hint of what they move or heat. Common words in
+# English, German, French, Spanish, Italian, Dutch and Portuguese; the "always ask me" list covers the rest.
+NAMED_DOMAINS = frozenset({"switch", "input_boolean", "button", "input_button"})
+_RISKY = re.compile(
+    r"garage|garaje|garagem|carport|\b(?:gates?|doors?|(?:un)?locks?|latch|deadbolt|strike|windows?|shutters?|alarms?|sirens?|valves?"
+    r"|ovens?|stoves?|cookers?|hobs?|heaters?|furnace|boiler|fireplace|sauna|iron"
+    r"|t[üu]r(?:en)?|haust[üu]r|tor|schloss|fenster|ventil|sirene|herd|backofen|ofen|heizl[üu]fter"
+    r"|porte|portail|serrure|fen[êe]tre|vanne|four|chauffage|puerta|port[óo]n|cerradura|ventana|horno|estufa|calentador"
+    r"|porta|cancello|serratura|finestra|forno|stufa|deur|poort|slot|raam|oven|kachel|port[ãa]o|fechadura|janela|fog[ãa]o|aquecedor)\b"
+    r"|garagentor|t[üu]r[öo]ffner|tor[öo]ffner", re.I,
+)
+_LIGHT = re.compile(r"\b(?:lights?|lamps?|licht|lampe|lumi[èe]re|luz|luces|luce|luci|lamp)\b", re.I)
 HARMLESS_COVERS = frozenset({"awning", "blind", "curtain", "damper", "shade", "shutter"})
+
+
+def _names(hass: HomeAssistant, state: State) -> list[str]:
+    """Everything this device is called: its id, name, other names, and the name of the device it belongs to."""
+    out = [state.entity_id.split(".", 1)[1].replace("_", " "), state.name]
+    if entry := er.async_get(hass).async_get(state.entity_id):
+        out += [str(a) for a in entry.aliases or ()] + [entry.original_name or ""]
+        if entry.device_id and (device := dr.async_get(hass).async_get(entry.device_id)):
+            out.append(device.name_by_user or device.name or "")
+    return [n for n in out if n]
+
+
+def name_is_risky(names: Iterable[str]) -> bool:
+    """Whether a switch's or button's name says it opens, unlocks or heats something. "Garage light" doesn't."""
+    return any(_RISKY.search(n) and not _LIGHT.search(n) for n in names)
 
 
 def state_is_sensitive(
@@ -72,6 +101,8 @@ def state_is_sensitive(
         return True
     # A cover that doesn't say what it is could be a garage door.
     if state.domain == "cover" and state.attributes.get("device_class") not in HARMLESS_COVERS:
+        return True
+    if state.domain in NAMED_DOMAINS and name_is_risky(_names(hass, state)):
         return True
     members = state.attributes.get("entity_id")
     if isinstance(members, (list, tuple, set)):

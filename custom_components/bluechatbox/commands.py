@@ -25,6 +25,7 @@ from .client import BcbError
 from .const import CONFIRM_SECONDS, EVENT_BUTTON
 from .hub import Buttons, Hub, Incoming, norm
 from .policy import Level, level_of
+from .wording import clean, not_shared, reword, some_names
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -40,6 +41,10 @@ NOT_UNDERSTOOD = (
     "I couldn't match that to anything in your home. Use the names from Home Assistant, and check that the device is "
     "exposed to Assist."
 )
+_SMALL_TALK = {
+    "thanks": "You're welcome!", "thank you": "You're welcome!", "good night": "Good night!", "goodnight": "Good night!",
+    "good morning": "Good morning!",
+}
 _HELP_WORDS = {"help", "hi", "hello", "hey", "what can you do", "what can you do?"}
 
 
@@ -48,6 +53,8 @@ class Plan:
     """What a sentence would do."""
 
     level: Level | None  # None: it doesn't match anything
+    text: str = ""  # the sentence that matched, maybe reworded
+    which: list[str] | None = None  # several devices it could have meant
 
 
 class Commands:
@@ -91,7 +98,7 @@ class Commands:
             await self._say(m, HELP)
             return
         if m.late:  # Home Assistant was off: heating or unlocking hours after someone asked would be a surprise
-            level = (await self.async_plan(text, m.chat_id)).level
+            level = (await self.async_understand(text, m.chat_id)).level
             if level is not Level.READ:
                 if level is not None or m.addressed:
                     await self._say(m, f"I was offline when you wrote “{text[:200]}”, so I didn't act on it. Send it again if you still want it.")
@@ -100,17 +107,36 @@ class Commands:
         if m.is_owner and (said := await self._own_sentence(text, m.chat_id)) is not None:
             await self._say(m, said or "Done")
             return
-        plan = await self.async_plan(text, m.chat_id)
+        plan = await self.async_understand(text, m.chat_id)
         if plan.level is None:
             if m.addressed:  # a plain reply to one of the home's messages may just be chat
-                await self._say(m, NOT_UNDERSTOOD)
+                await self._say(m, self._why_not(m, text, plan))
             return
+        text = plan.text
         if plan.level is Level.SENSITIVE:
             await self._confirm(m, text)
         elif m.is_owner or self.is_trusted(m.user_id):
             await self._say(m, await self.async_run(text, m.chat_id, plan.level))
         else:
             await self._ask_card(m, text, plan.level)
+
+    def _why_not(self, m: Incoming, text: str, plan: Plan) -> str:
+        """What to say when nothing matched. Names of devices are for the owner's own chat, not for a group."""
+        if said := _SMALL_TALK.get(norm(clean(text))):
+            return said
+        if m.is_group or not m.is_owner:
+            return NOT_UNDERSTOOD
+        if plan.which:
+            names = plan.which[:8]
+            return f"Which one do you mean? I know {', '.join(names[:-1])} and {names[-1]}. Say it again with the name."
+        if name := not_shared(self.hass, text):
+            return (f"I can't reach “{name}” yet. In Home Assistant, go to Settings → Voice assistants → Expose, and "
+                    "add it there.")
+        names = some_names(self.hass)
+        if not names:
+            return ("I can't reach anything in your home yet. In Home Assistant, go to Settings → Voice assistants → "
+                    "Expose, and add what I may control.")
+        return f"I didn't understand that. Use the names from Home Assistant. Some I know: {', '.join(names)}."
 
     async def _confirm(self, m: Incoming, text: str) -> None:
         """A yes from the owner, in their private chat with the home."""
@@ -222,6 +248,20 @@ class Commands:
         await self._intents(text, chat_id, look)
         return Plan(max(levels) if levels else None)
 
+    async def async_understand(self, text: str, chat_id: str) -> Plan:
+        """Like async_plan, and when nothing matches, once more with everyday words replaced by device names."""
+        plan = await self.async_plan(text, chat_id)
+        plan.text = text
+        if plan.level is not None:
+            return plan
+        other = reword(self.hass, text)
+        for again in other.tries:
+            if (p := await self.async_plan(again, chat_id)).level is not None:
+                p.text = again
+                return p
+        plan.which = other.which
+        return plan
+
     async def async_run(self, text: str, chat_id: str, allowed: Level) -> str:
         """Do it, and return what Home Assistant says. Anything above ``allowed`` is turned away here too."""
 
@@ -233,8 +273,8 @@ class Commands:
         except Exception:
             _LOGGER.exception("A command from BlueChatBox failed")
             return "Something went wrong in Home Assistant."
-        if response is None:
-            return NOT_UNDERSTOOD
+        if response is None:  # it matched a moment ago, so the device is what's in the way
+            return "Home Assistant couldn't do that. The device may be offline, or not able to do it in the mode it's in."
         return str((response.speech.get("plain") or {}).get("speech") or "Done")
 
     def _input(self, text: str, conversation_id: str, context: Context) -> conversation.ConversationInput:

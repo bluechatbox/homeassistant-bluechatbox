@@ -91,8 +91,11 @@ class BlueChatBoxConfigFlow(ConfigFlow, domain=DOMAIN):
         """Check that the right person approved: from now on they control the home."""
         owner = self._who["owner"]
         name = str(owner.get("name") or "someone")
+        # Anyone can call themselves anything, so the username is shown too.
+        user = str(owner.get("username") or "").lstrip("@")
+        shown = f"{name} (@{user})" if user else name
         if user_input is None:
-            return self.async_show_form(step_id="confirm", description_placeholders={"owner": name})
+            return self.async_show_form(step_id="confirm", description_placeholders={"owner": shown})
         client = BcbClient(self._state, lambda s: None, get_async_client(self.hass))
         try:
             dm = await client.call("open_owner_dm") or {}
@@ -110,7 +113,7 @@ class BlueChatBoxConfigFlow(ConfigFlow, domain=DOMAIN):
         except (BcbError, httpx.HTTPError, KeyError) as e:
             _LOGGER.warning("BlueChatBox: %s", e)
             return self.async_show_form(
-                step_id="confirm", description_placeholders={"owner": name}, errors={"base": "cannot_connect"}
+                step_id="confirm", description_placeholders={"owner": shown}, errors={"base": "cannot_connect"}
             )
         await self.async_set_unique_id(str(self._state["agent_id"]))
         self._abort_if_unique_id_configured()
